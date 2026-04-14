@@ -6,6 +6,7 @@ import React, {
   useRef,
   useCallback,
 } from "react";
+import { createPortal } from "react-dom";
 
 import {
   Calendar,
@@ -196,15 +197,15 @@ const GlobalStyles = () => (
     .badge-red    { background:rgba(139,45,45,.15);color:#cf6a6a; }
 
     .modal-overlay {
-      position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);
-      display:flex;align-items:center;justify-content:center;z-index:1000;
+      position:fixed;inset:0;width:100vw;height:100vh;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);
+      display:grid;place-items:center;z-index:10000;padding:24px;
       animation:fadeIn .2s ease;
     }
     .modal {
       background:var(--bg2);border:1.5px solid var(--border2);
       border-radius:var(--radius-lg);padding:32px;
-      width:100%;max-width:540px;max-height:90vh;overflow-y:auto;
-      box-shadow:var(--shadow-lg);animation:slideUp .25s ease;
+      width:min(100%, 540px);max-height:min(90vh, 820px);overflow-y:auto;
+      box-shadow:var(--shadow-lg);animation:slideUp .25s ease; margin:0 auto;
     }
 
     .form-group { display:flex;flex-direction:column;gap:6px;margin-bottom:16px; }
@@ -552,12 +553,12 @@ const STATUS_CONFIG = {
 
 /* ─── Modal ─────────────────────────────────────────────────────── */
 function Modal({ title, onClose, children, maxWidth = 540 }) {
-  return (
+  return createPortal(
     <div
       className="modal-overlay"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="modal" style={{ maxWidth }}>
+      <div className="modal" style={{ maxWidth }} onClick={(e) => e.stopPropagation()}>
         <div
           style={{
             display: "flex",
@@ -586,14 +587,15 @@ function Modal({ title, onClose, children, maxWidth = 540 }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 function Confirm({ msg, onConfirm, onCancel }) {
-  return (
-    <div className="modal-overlay">
-      <div className="modal" style={{ maxWidth: 360, textAlign: "center" }}>
+  return createPortal(
+    <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal" style={{ maxWidth: 360, textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
         <div
           style={{
             width: 52,
@@ -629,7 +631,8 @@ function Confirm({ msg, onConfirm, onCancel }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -2789,101 +2792,396 @@ function LoginPage({ onSwitch, onBack }) {
 function RegisterPage({ onSwitch }) {
   const { register } = useAuth();
   const toast = useToast();
+
+  const [segmento, setSegmento] = useState("");
+  const [subtipo, setSubtipo] = useState("");
+  const [loading, setLoading] = useState(false);
+
   const [form, setForm] = useState({
-    name: "",
+    nome: "",
     email: "",
     pass: "",
     confirm: "",
+    especialidade: "",
+    local: "",
   });
-  const [loading, setLoading] = useState(false);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const handleRegister = async () => {
-    if (!form.name || !form.email || !form.pass || !form.confirm) {
-      toast("Preencha todos os campos", "error");
+  const setField = (k) => (e) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const SEGMENTOS = [
+    {
+      label: "Saúde",
+      value: "saude",
+      desc: "Clínicas, consultórios e atendimentos de saúde",
+    },
+    {
+      label: "Beleza",
+      value: "beleza",
+      desc: "Salões, estética e autocuidado",
+    },
+    {
+      label: "Serviços",
+      value: "servicos",
+      desc: "Atendimentos profissionais em geral",
+    },
+    {
+      label: "Outros",
+      value: "outros",
+      desc: "Outro tipo de negócio ou atendimento",
+    },
+  ];
+
+  const SUBTIPOS = {
+    saude: [
+      { title: "Médico", desc: "Consultas e atendimentos clínicos" },
+      { title: "Psicólogo", desc: "Terapia e acompanhamento emocional" },
+      { title: "Dentista", desc: "Procedimentos odontológicos" },
+      { title: "Fisioterapeuta", desc: "Reabilitação física" },
+    ],
+    beleza: [
+      { title: "Manicure", desc: "Cuidados e estética das unhas" },
+      { title: "Cabeleireiro", desc: "Corte e tratamentos capilares" },
+      { title: "Barbeiro", desc: "Corte masculino e barba" },
+      { title: "Esteticista", desc: "Tratamentos de pele" },
+    ],
+    servicos: [
+      { title: "Personal Trainer", desc: "Treinos personalizados" },
+      { title: "Professor", desc: "Aulas particulares" },
+      { title: "Consultor", desc: "Consultorias especializadas" },
+    ],
+  };
+
+  const cardButtonStyle = {
+    background: "rgba(141,95,177,0.12)",
+    border: "1px solid rgba(141,95,177,0.35)",
+    borderRadius: 14,
+    padding: "16px",
+    textAlign: "left",
+    cursor: "pointer",
+    transition: "all .2s ease",
+    color: "var(--text)",
+  };
+
+  const hoverIn = (e) => {
+    e.currentTarget.style.border = "1px solid var(--gold)";
+    e.currentTarget.style.background = "rgba(141,95,177,0.18)";
+    e.currentTarget.style.transform = "translateY(-2px)";
+  };
+
+  const hoverOut = (e) => {
+    e.currentTarget.style.border = "1px solid rgba(141,95,177,0.35)";
+    e.currentTarget.style.background = "rgba(141,95,177,0.12)";
+    e.currentTarget.style.transform = "translateY(0)";
+  };
+
+  const resetSelection = () => {
+    setSegmento("");
+    setSubtipo("");
+  };
+
+  async function handleRegister() {
+    if (!segmento || !subtipo) {
+      toast("Escolha um segmento e um subtipo", "error");
       return;
     }
+
+    if (!form.nome || !form.email || !form.pass || !form.confirm) {
+      toast("Preencha os campos básicos", "error");
+      return;
+    }
+
     if (form.pass !== form.confirm) {
       toast("Senhas não coincidem", "error");
       return;
     }
+
     if (form.pass.length < 6) {
       toast("Senha deve ter ao menos 6 caracteres", "error");
       return;
     }
+
     setLoading(true);
-    const r = await register(form.name, form.email, form.pass);
-    setLoading(false);
-    if (r === "ok") toast("Conta criada! Bem-vindo ao Timora ✦", "success");
-    else if (r === "exists") toast("Este e-mail já está cadastrado", "error");
-    else toast("Erro ao criar conta", "error");
-  };
+    const r = await register(form.nome, form.email, form.pass);
+
+    if (r !== "ok") {
+      setLoading(false);
+      if (r === "exists") toast("Este e-mail já está cadastrado", "error");
+      else toast("Erro ao criar conta", "error");
+      return;
+    }
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user) {
+        const { error } = await supabase.from("business_profiles").insert({
+          user_id: user.id,
+          segmento,
+          subtipo,
+          nome: form.nome,
+          especialidade: form.especialidade,
+          local: form.local,
+        });
+
+        if (error) {
+          console.error(error);
+          toast("Conta criada, mas houve erro ao salvar o perfil", "error");
+          setLoading(false);
+          return;
+        }
+      }
+
+      toast("Conta criada! Bem-vindo ao Timora ✦", "success");
+    } catch (e) {
+      console.error(e);
+      toast("Conta criada, mas houve erro ao finalizar cadastro", "error");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <AuthLayout>
       <div className="card fade-in" style={{ padding: "40px 36px" }}>
         <Logo />
-        <div className="form-row">
-          <div className="form-group" style={{ gridColumn: "1/-1" }}>
-            <label>Nome completo</label>
-            <input
-              value={form.name}
-              onChange={set("name")}
-              placeholder="Seu nome"
-            />
-          </div>
-        </div>
-        <div className="form-group">
-          <label>E-mail</label>
-          <input
-            type="email"
-            value={form.email}
-            onChange={set("email")}
-            placeholder="seu@email.com"
-          />
-        </div>
-        <div className="form-row">
-          <div className="form-group">
-            <label>Senha</label>
-            <input
-              type="password"
-              value={form.pass}
-              onChange={set("pass")}
-              placeholder="Mínimo 6 chars"
-            />
-          </div>
-          <div className="form-group">
-            <label>Confirmar senha</label>
-            <input
-              type="password"
-              value={form.confirm}
-              onChange={set("confirm")}
-              placeholder="••••••"
-              onKeyDown={(e) => e.key === "Enter" && handleRegister()}
+
+        {!segmento && (
+          <>
+            <div
               style={{
-                borderColor:
-                  form.confirm && form.confirm !== form.pass
-                    ? "var(--wine-light)"
-                    : form.confirm && form.confirm === form.pass
-                      ? "var(--teal-light)"
-                      : "var(--border)",
+                fontSize: 12,
+                color: "var(--text2)",
+                marginBottom: 12,
+                textTransform: "uppercase",
+                letterSpacing: ".08em",
               }}
-            />
-          </div>
-        </div>
-        <button
-          className="btn btn-gold"
-          style={{
-            width: "100%",
-            justifyContent: "center",
-            padding: "12px",
-            marginTop: 8,
-          }}
-          onClick={handleRegister}
-          disabled={loading}
-        >
-          {loading ? <span className="loader" /> : <>Criar conta</>}
-        </button>
+            >
+              Escolha seu segmento
+            </div>
+
+            <div style={{ display: "grid", gap: 12, marginTop: 4 }}>
+              {SEGMENTOS.map((item) => (
+                <button
+                  key={item.value}
+                  onClick={() => {
+                    setSegmento(item.value);
+                    setSubtipo("");
+                  }}
+                  style={cardButtonStyle}
+                  onMouseEnter={hoverIn}
+                  onMouseLeave={hoverOut}
+                >
+                  <div style={{ fontWeight: 600, fontSize: 15, color: "#fff" }}>
+                    {item.label}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "rgba(200,180,255,0.7)",
+                      marginTop: 4,
+                    }}
+                  >
+                    {item.desc}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {segmento === "outros" && (
+          <>
+            <div
+              style={{
+                background: "rgba(141,95,177,.10)",
+                border: "1px solid rgba(141,95,177,.25)",
+                borderRadius: 14,
+                padding: 16,
+                marginTop: 16,
+                marginBottom: 16,
+              }}
+            >
+              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>
+                Segmento ainda não disponível
+              </div>
+              <p style={{ fontSize: 13, color: "var(--text2)", lineHeight: 1.6 }}>
+                Ainda não temos esse segmento disponível no cadastro. Mesmo assim,
+                você pode entrar em contato para solicitar essa melhoria e ajudar
+                a definir as próximas evoluções da plataforma.
+              </p>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+              <button className="btn btn-outline" onClick={resetSelection}>
+                Escolher outro segmento
+              </button>
+            </div>
+          </>
+        )}
+
+        {segmento && segmento !== "outros" && !subtipo && (
+          <>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 12,
+                marginTop: 4,
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 12,
+                  color: "var(--text2)",
+                  textTransform: "uppercase",
+                  letterSpacing: ".08em",
+                }}
+              >
+                Escolha sua área de atuação
+              </div>
+              <button
+                className="btn-ghost btn btn-sm"
+                style={{ color: "var(--gold)", padding: 0 }}
+                onClick={resetSelection}
+              >
+                Voltar
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
+              {SUBTIPOS[segmento].map((item) => (
+                <button
+                  key={item.title}
+                  onClick={() => setSubtipo(item.title)}
+                  style={cardButtonStyle}
+                  onMouseEnter={hoverIn}
+                  onMouseLeave={hoverOut}
+                >
+                  <div style={{ fontWeight: 600, fontSize: 15, color: "#fff" }}>
+                    {item.title}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "rgba(200,180,255,0.7)",
+                      marginTop: 4,
+                    }}
+                  >
+                    {item.desc}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {segmento && subtipo && (
+          <>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
+              <span className="badge badge-gold">
+                Segmento: {SEGMENTOS.find((s) => s.value === segmento)?.label}
+              </span>
+              <span className="badge badge-teal">Subtipo: {subtipo}</span>
+              <button
+                className="btn-ghost btn btn-sm"
+                style={{ color: "var(--gold)", padding: 0, marginLeft: "auto" }}
+                onClick={() => setSubtipo("")}
+              >
+                Alterar seleção
+              </button>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group" style={{ gridColumn: "1/-1" }}>
+                <label>Nome completo</label>
+                <input
+                  value={form.nome}
+                  onChange={setField("nome")}
+                  placeholder="Seu nome"
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>E-mail</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={setField("email")}
+                placeholder="seu@email.com"
+              />
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>Senha</label>
+                <input
+                  type="password"
+                  value={form.pass}
+                  onChange={setField("pass")}
+                  placeholder="Mínimo 6 chars"
+                />
+              </div>
+              <div className="form-group">
+                <label>Confirmar senha</label>
+                <input
+                  type="password"
+                  value={form.confirm}
+                  onChange={setField("confirm")}
+                  placeholder="••••••"
+                  onKeyDown={(e) => e.key === "Enter" && handleRegister()}
+                  style={{
+                    borderColor:
+                      form.confirm && form.confirm !== form.pass
+                        ? "var(--wine-light)"
+                        : form.confirm && form.confirm === form.pass
+                          ? "var(--teal-light)"
+                          : "var(--border)",
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>Especialidade / área</label>
+              <input
+                value={form.especialidade}
+                onChange={setField("especialidade")}
+                placeholder="Ex: atendimento clínico, corte e coloração..."
+              />
+            </div>
+
+            <div className="form-group">
+              <label>Nome do negócio ou local</label>
+              <input
+                value={form.local}
+                onChange={setField("local")}
+                placeholder="Clínica, salão, estúdio ou local de atendimento"
+              />
+            </div>
+
+           
+            <button
+              className="btn btn-gold"
+              style={{
+                width: "100%",
+                justifyContent: "center",
+                padding: "12px",
+                marginTop: 8,
+              }}
+              onClick={handleRegister}
+              disabled={loading}
+            >
+              {loading ? <span className="loader" /> : <>Criar conta</>}
+            </button>
+          </>
+        )}
+
         <p
           style={{
             textAlign: "center",
@@ -2912,7 +3210,7 @@ function RegisterPage({ onSwitch }) {
 }
 
 /* ─── SIDEBAR ───────────────────────────────────────────────────── */
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", Icon: BarChart2 },
   { id: "appointments", label: "Agendamentos", Icon: Calendar },
   { id: "clients", label: "Clientes", Icon: Users },
@@ -2921,7 +3219,64 @@ const NAV_ITEMS = [
   { id: "settings", label: "Configurações", Icon: Settings },
 ];
 
-function Sidebar({ active, setPage }) {
+const SEGMENT_UI = {
+  saude: {
+    title: "Saúde",
+    hero: "Aqui está o resumo da sua operação clínica.",
+    summary: "Organize pacientes, procedimentos e equipe clínica em um só painel.",
+    labels: {
+      clients: "Pacientes",
+      services: "Procedimentos",
+      professionals: "Especialistas",
+    },
+  },
+  beleza: {
+    title: "Beleza",
+    hero: "Aqui está o resumo do seu espaço de beleza.",
+    summary: "Controle agenda, clientes, serviços e equipe com foco em atendimento e recorrência.",
+    labels: {
+      clients: "Clientes",
+      services: "Serviços",
+      professionals: "Equipe",
+    },
+  },
+  servicos: {
+    title: "Serviços",
+    hero: "Aqui está o resumo da sua operação de serviços.",
+    summary: "Gerencie sessões, clientes e colaboradores sem complicar o fluxo do dia a dia.",
+    labels: {
+      clients: "Clientes",
+      services: "Sessões",
+      professionals: "Colaboradores",
+    },
+  },
+  default: {
+    title: "Negócio",
+    hero: "{ui.hero}",
+    summary: "Acompanhe agenda, clientes, serviços e equipe em um único lugar.",
+    labels: {
+      clients: "Clientes",
+      services: "Serviços",
+      professionals: "Profissionais",
+    },
+  },
+};
+
+function getSegmentUI(segmento) {
+  return SEGMENT_UI[segmento] || SEGMENT_UI.default;
+}
+
+function getNavItemsForSegment(segmento) {
+  const ui = getSegmentUI(segmento);
+  return BASE_NAV_ITEMS.map((item) => {
+    if (item.id === "clients") return { ...item, label: ui.labels.clients };
+    if (item.id === "services") return { ...item, label: ui.labels.services };
+    if (item.id === "professionals") return { ...item, label: ui.labels.professionals };
+    return item;
+  });
+}
+
+function Sidebar({ active, setPage, navItems, businessProfile }) {
   const { user, logout } = useAuth();
   return (
     <aside
@@ -2975,7 +3330,7 @@ function Sidebar({ active, setPage }) {
       <nav
         style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}
       >
-        {NAV_ITEMS.map((n) => (
+        {navItems.map((n) => (
           <div
             key={n.id}
             className={`sidebar-item${active === n.id ? " active" : ""}`}
@@ -3030,7 +3385,7 @@ function Sidebar({ active, setPage }) {
               {user?.name}
             </div>
             <div style={{ fontSize: 10, color: "var(--text3)" }}>
-              Administrador
+              {businessProfile?.subtipo || getSegmentUI(businessProfile?.segmento).title}
             </div>
           </div>
         </div>
@@ -3048,15 +3403,11 @@ function Sidebar({ active, setPage }) {
 }
 
 /* ─── TOPBAR ─────────────────────────────────────────────────────── */
-function TopBar({ page }) {
-  const labels = {
-    dashboard: "Dashboard",
-    appointments: "Agendamentos",
-    clients: "Clientes",
-    services: "Serviços",
-    professionals: "Profissionais",
-    settings: "Configurações",
-  };
+function TopBar({ page, navItems }) {
+  const labels = navItems.reduce((acc, item) => {
+    acc[item.id] = item.label;
+    return acc;
+  }, {});
   return (
     <header
       style={{
@@ -3163,6 +3514,67 @@ function StatCard({ label, value, sub, icon, color, bg }) {
   );
 }
 
+function EmptyStartState({ businessProfile }) {
+  const ui = getSegmentUI(businessProfile?.segmento);
+  const cards = [
+    {
+      title: ui.labels.clients,
+      desc:
+        businessProfile?.segmento === "saude"
+          ? "Cadastre seus primeiros pacientes."
+          : "Cadastre suas primeiras pessoas atendidas.",
+      icon: <Users size={16} />,
+    },
+    {
+      title: ui.labels.services,
+      desc:
+        businessProfile?.segmento === "saude"
+          ? "Adicione consultas, procedimentos ou sessões."
+          : "Adicione os serviços que você oferece.",
+      icon: <Briefcase size={16} />,
+    },
+    {
+      title: "Agendamentos",
+      desc: "Quando começar a lançar dados, sua agenda aparece aqui.",
+      icon: <Calendar size={16} />,
+    },
+  ];
+
+  return (
+    <div
+      className="card"
+      style={{
+        padding: 24,
+        marginBottom: 24,
+        background:
+          "linear-gradient(180deg, rgba(141,95,177,.08), rgba(16,13,20,.96))",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+        <Sparkles size={16} style={{ color: "var(--gold)" }} />
+        <span style={{ fontSize: 12, color: "var(--gold)", fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" }}>
+          Conta nova
+        </span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14 }}>
+        {cards.map((item) => (
+          <div key={item.title} className="card" style={{ padding: 16, background: "rgba(255,255,255,.02)" }}>
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: "var(--gold-pale)", color: "var(--gold)", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
+              {item.icon}
+            </div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>
+              {item.title}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--text2)", lineHeight: 1.6 }}>
+              {item.desc}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ─── DASHBOARD ──────────────────────────────────────────────────── */
 const WEEK_DATA = [
   { d: "Seg", v: 320 },
@@ -3175,8 +3587,14 @@ const WEEK_DATA = [
 ];
 const PIE_COLORS = ["#c9a96e", "#3d8a7a", "#7c2d3e", "#7a5a9e", "#4a7a9b"];
 
-function DashboardPage({ appointments, clients, services, professionals }) {
+function DashboardPage({ appointments, clients, services, professionals, businessProfile }) {
   const today = new Date().toISOString().split("T")[0];
+  const ui = getSegmentUI(businessProfile?.segmento);
+  const isEmptyState =
+    appointments.length === 0 &&
+    clients.length === 0 &&
+    services.length === 0 &&
+    professionals.length === 0;
   const todayAppts = appointments.filter((a) => a.date === today);
   const totalRev = appointments
     .filter((a) => a.status === "concluido")
@@ -3208,6 +3626,32 @@ function DashboardPage({ appointments, clients, services, professionals }) {
       </div>
 
       <div
+        className="card"
+        style={{
+          padding: 18,
+          marginBottom: 20,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 16,
+          flexWrap: "wrap",
+          background: "linear-gradient(180deg, rgba(141,95,177,.08), rgba(16,13,20,.96))",
+        }}
+      >
+        <div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+            <span className="badge badge-gold">Segmento: {ui.title}</span>
+            {businessProfile?.subtipo ? (
+              <span className="badge badge-teal">Subtipo: {businessProfile.subtipo}</span>
+            ) : null}
+          </div>
+          <p style={{ fontSize: 13, color: "var(--text2)" }}>{ui.summary}</p>
+        </div>
+      </div>
+
+      {isEmptyState ? <EmptyStartState businessProfile={businessProfile} /> : null}
+
+      <div
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(4,1fr)",
@@ -3232,7 +3676,7 @@ function DashboardPage({ appointments, clients, services, professionals }) {
           bg="rgba(10,10,11,.8)"
         />
         <StatCard
-          label="Clientes"
+          label={ui.labels.clients}
           value={clients.length}
           sub="Cadastrados"
           icon={<Users size={18} />}
@@ -5348,13 +5792,14 @@ function AppShell() {
   const [clients, setClients] = useState([]);
   const [services, setServices] = useState([]);
   const [professionals, setProfessionals] = useState([]);
+  const [businessProfile, setBusinessProfile] = useState(null);
   const [dataLoading, setDataLoading] = useState(true);
 
   const loadAll = useCallback(async () => {
     if (!user) return;
     setDataLoading(true);
     try {
-      const [pa, pc, ps, pp] = await Promise.all([
+      const [pa, pc, ps, pp, pb] = await Promise.all([
         supabase
           .from("appointments")
           .select("*")
@@ -5375,179 +5820,20 @@ function AppShell() {
           .select("*")
           .eq("user_id", user.id)
           .order("name"),
+        supabase
+          .from("business_profiles")
+          .select("*")
+          .eq("user_id", user.id)
+          .limit(1)
+          .maybeSingle(),
       ]);
 
       const profs = pa?.data || [],
         cls = pc?.data || [],
         svcs = ps?.data || [],
         profsData = pp?.data || [];
+      setBusinessProfile(pb?.data || null);
 
-      // Auto-seed on first login
-      if (profsData.length === 0) {
-        const insertedProfs = await Promise.all(
-          SEED_PROFESSIONALS.map((p) =>
-            supabase
-              .from("professionals")
-              .insert({ ...p, user_id: user.id })
-              .select()
-              .single(),
-          ),
-        );
-        const insertedSvcs = await Promise.all(
-          SEED_SERVICES.map((s) =>
-            supabase
-              .from("services")
-              .insert({ ...s, user_id: user.id })
-              .select()
-              .single(),
-          ),
-        );
-        const insertedCls = await Promise.all(
-          SEED_CLIENTS.map((c) =>
-            supabase
-              .from("clients")
-              .insert({ ...c, user_id: user.id })
-              .select()
-              .single(),
-          ),
-        );
-        const profList = insertedProfs.map((r) => r.data).filter(Boolean);
-        const svcList = insertedSvcs.map((r) => r.data).filter(Boolean);
-        const clientList = insertedCls.map((r) => r.data).filter(Boolean);
-        // Seed appointments
-        const hoje = new Date();
-        const d = (days) =>
-          new Date(hoje.getTime() + days * 86400000)
-            .toISOString()
-            .split("T")[0];
-        const times = [
-          "09:00",
-          "10:30",
-          "11:00",
-          "14:00",
-          "15:30",
-          "16:00",
-          "09:30",
-          "11:30",
-        ];
-        const statusList = [
-          "concluido",
-          "confirmado",
-          "agendado",
-          "confirmado",
-          "concluido",
-          "cancelado",
-          "agendado",
-          "confirmado",
-        ];
-        if (
-          profList.length > 0 &&
-          svcList.length > 0 &&
-          clientList.length > 0
-        ) {
-          const appts = [
-            {
-              date: d(-3),
-              time: "09:00",
-              status: "concluido",
-              client: clientList[0],
-              service: svcList[2],
-              prof: profList[0],
-            },
-            {
-              date: d(-2),
-              time: "10:30",
-              status: "concluido",
-              client: clientList[1],
-              service: svcList[0],
-              prof: profList[0],
-            },
-            {
-              date: d(-1),
-              time: "14:00",
-              status: "concluido",
-              client: clientList[3],
-              service: svcList[5],
-              prof: profList[2],
-            },
-            {
-              date: d(0),
-              time: "09:00",
-              status: "confirmado",
-              client: clientList[0],
-              service: svcList[0],
-              prof: profList[0],
-            },
-            {
-              date: d(0),
-              time: "11:00",
-              status: "agendado",
-              client: clientList[4],
-              service: svcList[3],
-              prof: profList[1],
-            },
-            {
-              date: d(0),
-              time: "14:00",
-              status: "agendado",
-              client: clientList[1],
-              service: svcList[1],
-              prof: profList[0],
-            },
-            {
-              date: d(1),
-              time: "09:30",
-              status: "agendado",
-              client: clientList[2],
-              service: svcList[7],
-              prof: profList[3],
-            },
-            {
-              date: d(2),
-              time: "10:00",
-              status: "agendado",
-              client: clientList[5],
-              service: svcList[6],
-              prof: profList[2],
-            },
-            {
-              date: d(3),
-              time: "15:00",
-              status: "agendado",
-              client: clientList[6],
-              service: svcList[8],
-              prof: profList[3],
-            },
-            {
-              date: d(-5),
-              time: "09:00",
-              status: "cancelado",
-              client: clientList[7],
-              service: svcList[0],
-              prof: profList[0],
-            },
-          ];
-          for (const a of appts) {
-            await supabase.from("appointments").insert({
-              user_id: user.id,
-              date: a.date,
-              time: a.time,
-              status: a.status,
-              client_id: a.client.id,
-              client_name: a.client.name,
-              service_id: a.service.id,
-              service_name: a.service.name,
-              price: a.service.price,
-              duration: a.service.duration,
-              professional_id: a.prof.id,
-              professional_name: a.prof.name,
-              notes: "",
-            });
-          }
-        }
-        await loadAll();
-        return;
-      }
       setAppointments(profs);
       setClients(cls);
       setServices(svcs);
@@ -5562,8 +5848,19 @@ function AppShell() {
 
   useEffect(() => {
     if (user) loadAll();
-    else setDataLoading(false);
+    else {
+      setBusinessProfile(null);
+      setDataLoading(false);
+    }
   }, [user, loadAll]);
+
+  const navItems = getNavItemsForSegment(businessProfile?.segmento);
+
+  useEffect(() => {
+    if (!navItems.some((item) => item.id === page)) {
+      setPage("dashboard");
+    }
+  }, [page, navItems]);
 
   if (authLoading)
     return (
@@ -5646,6 +5943,7 @@ function AppShell() {
         clients={clients}
         services={services}
         professionals={professionals}
+        businessProfile={businessProfile}
       />
     ),
     appointments: (
@@ -5677,7 +5975,7 @@ function AppShell() {
 
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
-      <Sidebar active={page} setPage={setPage} />
+      <Sidebar active={page} setPage={setPage} navItems={navItems} businessProfile={businessProfile} />
       <main
         style={{
           marginLeft: 220,
@@ -5687,7 +5985,7 @@ function AppShell() {
           background: "var(--bg)",
         }}
       >
-        <TopBar page={page} />
+        <TopBar page={page} navItems={navItems} />
         <div style={{ padding: "28px 28px 40px" }}>
           {pages[page] || pages.dashboard}
         </div>
